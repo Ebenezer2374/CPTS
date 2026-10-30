@@ -29,3 +29,4 @@ msf auxiliary(scanner/http/coldfusion_locale_traversal) > run
 GET /CFIDE/administrator/index.cfm HTTP/1.1
 Host: 154.57.164.81:41047
 "CFIDE"
+    

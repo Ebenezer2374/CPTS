@@ -1,0 +1,56 @@
+Active Directory Enumeration & Attacks — Module Intro Notes
+Study notes from the intro section of the HTB Academy AD Enumeration & Attacks module. Use this as a quick-reference to revisit core concepts, scenarios, and lab access details.
+What is Active Directory, and why does it matter
+• AD is a directory service for Windows enterprise environments, released with Windows Server 2000, built on x.500/LDAP.
+• It's a distributed, hierarchical system for centrally managing users, computers, groups, network devices, file shares, GPOs, and trusts.
+• AD provides authentication, accounting (logging), and authorization for the whole environment.
+• ~43% of enterprise IAM market share runs on AD — and 2000+ CVEs tied to Microsoft in the last two years alone.
+• Because AD is so feature-rich and complex, it's hard to harden correctly — misconfigurations + common user/OS vulnerabilities = large attack surface.
+The point of an AD engagement
+• Often there's no obvious remote exploit/foothold, but being inside an AD environment itself opens paths in.
+• Core loop: get a foothold → escalate privileges → move laterally/vertically → reach the assessment goal (a host, an inbox, a database, or full Domain Admin / domain compromise).
+• Strong AD engagements require manual enumeration skill — not just running tools — plus understanding why a flaw exists, so you can give clients real remediation advice.
+• Need to operate on both Windows and Linux, often "living off the land" with built-in tools only (client-managed workstation/VDI, tools blocked, etc.) — adaptability matters as much as toolset.
+Real-world scenario takeaways
+Scenario 1 — Waiting on an Admin
+• Foothold → SYSTEM on domain-joined host → enumerate domain → found SPNs → Kerberoasting for TGS tickets.
+• Hashcat crack failed at first; left an overnight job with a large wordlist + d3ad0ne rule → got a cleartext password.
+• That account had file share write access → dropped SCF files + ran Responder → captured a NetNTLMv2 hash.
+• BloodHound showed that user was a Domain Admin.
+• Key lesson: patience + combining low-priv wins (Kerberoast, SCF+Responder) can snowball into full compromise.
+Scenario 2 — Spraying the Night Away
+• SMB NULL session (enum4linux) → got full user list + password policy (so spraying stays safe — no lockouts).
+• Common weak passwords failed until Spring@18 hit.
+• BloodHound found local admin paths; spotted a Domain Admin's active session on a reachable host.
+• Used Rubeus to extract the DA's Kerberos TGT → pass-the-ticket attack to authenticate as DA.
+• Bonus: nested group membership let the compromised domain's DA group inherit admin rights in a trusting domain too — same creds, second domain compromised.
+• Key lesson: password policy knowledge is what makes spraying safe; BloodHound + session data finds high-value lateral paths.
+Scenario 3 — Fighting in the Dark
+• No easy foothold → used Kerbrute to enumerate valid usernames.
+• Built a username list with linkedin2username + statistically-likely-usernames repo → 516 valid users via Kerbrute userenum.
+• Sprayed Welcome2021 → one hit. BloodHound (Python version) showed all domain users had RDP to one box.
+• From inside the domain, used DomainPasswordSpray (PowerShell) to spray safely at scale (auto-excludes near-lockout accounts) with full visibility of the password policy.
+• Fall2021 → more hits, including a Help Desk account with GenericAll over the Enterprise Key Admins group, which itself had GenericAll over a Domain Controller.
+• Chained rights → added own account to Enterprise Key Admins → Shadow Credentials attack → got DC machine account NT hash → DCSync → dumped NTLM hashes for the entire domain.
+• Key lesson: ACL/group-nesting abuse chains (GenericAll chains) are a common path from "one weak password" to full domain compromise.
+Core tools/techniques referenced (to know going in)
+• Enumeration: enum4linux, BloodHound (GUI + Python versions), Sysinternals, WMI, DNS tools
+• Credential attacks: Kerberoasting, Password Spraying, Kerbrute (userenum), DomainPasswordSpray, linkedin2username
+• Cracking: Hashcat (with rules like d3ad0ne), large wordlists, overnight cracking jobs
+• Capture/relay: Responder (via dropped SCF files), NetNTLMv2 hash capture
+• Lateral movement/privesc: Rubeus (TGT extraction), Pass-the-Ticket, Shadow Credentials (pywhisker-style), DCSync
+• Trust abuse: nested group membership across trusting domains
+Lab environment & access notes
+• Two attack hosts provided: MS01 (Windows, RDP) and ATTACK01 (Parrot Linux, SSH; also has XRDP for GUI/BloodHound use).
+• Connect to MS01: xfreerdp /v:<MS01 IP> /u:htb-student /p:Academy_student_AD!
+• Connect to ATTACK01 via SSH: ssh htb-student@<ATTACK01 IP>
+• Connect to ATTACK01 via RDP (GUI, e.g. for BloodHound): xfreerdp /v:<ATTACK01 IP> /u:htb-student /p:HTB_@cademy_stdnt!
+• Labs can take 3–5 min to spawn — spawn early, read while it boots.
+• Windows tools live in C:\Tools on MS01; AD PowerShell module autoloads in a PS console.
+• Linux tools on ATTACK01 are in PATH or under /opt.
+• Best practice note from the module: compile your own tools when possible (rather than trusting unknown compiled binaries) before bringing them into a client network.
+Follow-ups / things to revisit
+[ ] Review Kerberoasting mechanics in depth before hands-on section
+[ ] Get comfortable with BloodHound (both GUI and Python/CLI versions)
+[ ] Practice Shadow Credentials + DCSync chain end-to-end
+[ ] Review nested group membership / cross-trust abuse concept
